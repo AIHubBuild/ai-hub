@@ -56,6 +56,25 @@ ASSISTANTS: list[AssistantCatalogueEntry] = [
         repository_url="https://github.com/akinselureabiola/AI-IT-Support-Copilot",
         app_path="/apps/support",
     ),
+    AssistantCatalogueEntry(
+        id="job-discovery",
+        name="AI Job Discovery",
+        description=(
+            "Discover genuine, recently posted job opportunities from "
+            "companies around the world. Search across industries, "
+            "countries, locations and workplace types."
+        ),
+        status="available",
+        capabilities=[
+            "Global job opportunities",
+            "Recently posted vacancies",
+            "Onsite, remote and hybrid roles",
+            "Intelligent CV-to-job matching",
+        ],
+        launch_url=None,
+        repository_url="https://github.com/AIHubBuild/ai-hub",
+        app_path="/apps/job-discovery",
+    ),
 ]
 
 
