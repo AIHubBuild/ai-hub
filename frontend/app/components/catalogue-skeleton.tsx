@@ -1,7 +1,7 @@
 export function CatalogueSkeleton() {
   return (
-    <div aria-hidden="true" className="grid gap-4 md:grid-cols-2">
-      {[0, 1].map((index) => (
+    <div aria-hidden="true" className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {[0, 1, 2].map((index) => (
         <div
           key={index}
           className={`animate-pulse rounded-[28px] p-6 ring-1 ring-line/70 sm:p-8 ${

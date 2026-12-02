@@ -32,13 +32,24 @@ ES256 = "ES256"
 
 SUPABASE_AUDIENCE = "authenticated"
 JWKS_PATH = "auth/v1/.well-known/jwks.json"
+AUTH_USER_PATH = "auth/v1/user"
 JWKS_CACHE_TTL_SECONDS = 300
+SUPABASE_AUTH_TIMEOUT_SECONDS = 10.0
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 # In-memory JWKS cache: url -> (fetched_at, json). Tests inject canned
 # responses by patching _fetch_jwks_json.
 _jwks_cache: dict[str, tuple[float, dict]] = {}
+
+
+def get_bearer_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        _bearer_scheme
+    ),
+) -> str | None:
+    """Return the already-validated bearer token, or None when absent."""
+    return credentials.credentials if credentials is not None else None
 
 
 class AuthUser(BaseModel):
@@ -65,6 +76,48 @@ def _fetch_jwks_json(jwks_url: str) -> dict:
     response = httpx.get(jwks_url, timeout=10.0)
     response.raise_for_status()
     return response.json()
+
+
+def verify_supabase_email_confirmed(
+    token: str | None,
+    user_id: str,
+    settings: Settings,
+) -> bool:
+    """Ask Supabase Auth whether the JWT user's email is confirmed.
+
+    This is used only for the local SQLite/non-PostgreSQL path where the
+    authoritative ``auth.users.email_confirmed_at`` table is unavailable.
+    The Supabase Auth user endpoint requires the user's own access token
+    plus the public anon key; no service-role credential is involved.
+    Every error is fail-closed.
+    """
+    if not token or not settings.supabase_url or not settings.supabase_anon_key:
+        return False
+    url = (
+        f"{settings.supabase_url.rstrip('/')}/{AUTH_USER_PATH}"
+    )
+    try:
+        response = httpx.get(
+            url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "apikey": settings.supabase_anon_key,
+            },
+            timeout=SUPABASE_AUTH_TIMEOUT_SECONDS,
+        )
+    except httpx.HTTPError:
+        return False
+    if response.status_code != 200:
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    if payload.get("id") != user_id:
+        return False
+    return bool(payload.get("email_confirmed_at"))
 
 
 def _get_jwks(jwks_url: str) -> dict:

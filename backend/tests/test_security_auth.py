@@ -11,6 +11,7 @@ signing modes:
 import base64
 import time
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -19,9 +20,11 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 
 import app.core.security as security
+from app.core.access import require_verified_email
 from app.core.config import Settings
 from app.core.security import AuthUser, get_current_user
 from app.main import create_app
+from app.models import Base
 
 TEST_SECRET = "test-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef"
 WRONG_SECRET = "wrong-jwt-secret-0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -36,20 +39,35 @@ OTHER_KID = "other-kid"
 def make_client(
     secret: str | None = TEST_SECRET,
     supabase_url: str = "",
+    supabase_anon_key: str = "",
+    database_url: str = "sqlite://",
 ) -> TestClient:
-    """Build the real app (with its exception handlers) plus a test-only
-    protected route, using explicit Settings bound to app.state."""
+    """Build the real app (with its exception handlers) plus test-only
+    protected routes, using explicit Settings bound to app.state."""
     app = create_app(
         Settings(
             supabase_jwt_secret=secret or "",
             supabase_url=supabase_url,
-            database_url="sqlite://",
+            supabase_anon_key=supabase_anon_key,
+            database_url=database_url,
         )
     )
+    Base.metadata.create_all(app.state.engine)
 
     @app.get("/protected")
     async def protected(user: AuthUser = Depends(get_current_user)):
         return {"success": True, "data": {"id": user.id, "email": user.email}}
+
+    @app.get("/verified")
+    async def verified(user: AuthUser = Depends(require_verified_email)):
+        return {
+            "success": True,
+            "data": {
+                "id": user.id,
+                "email": user.email,
+                "email_verified": user.email_verified,
+            },
+        }
 
     return TestClient(app)
 
@@ -356,3 +374,240 @@ def test_es256_token_is_not_accepted_by_legacy_secret_path(monkeypatch):
     response = client.get("/protected", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 401
+
+
+# ---------------------------------------------------------------
+# SQLite/non-PostgreSQL Supabase Auth user fallback
+# ---------------------------------------------------------------
+
+
+class FakeSupabaseResponse:
+    def __init__(
+        self,
+        *,
+        status_code: int = 200,
+        payload=None,
+        json_error: bool = False,
+    ):
+        self.status_code = status_code
+        self._payload = payload
+        self._json_error = json_error
+
+    def json(self):
+        if self._json_error:
+            raise ValueError("invalid json")
+        return self._payload
+
+
+def patch_supabase_user(
+    monkeypatch,
+    *,
+    status_code: int = 200,
+    payload=None,
+    json_error: bool = False,
+    exc=None,
+):
+    calls: list[dict] = []
+
+    def fake_get(url, *, headers, timeout):
+        calls.append(
+            {
+                "url": url,
+                "headers": dict(headers),
+                "timeout": timeout,
+            }
+        )
+        if exc is not None:
+            raise exc
+        return FakeSupabaseResponse(
+            status_code=status_code,
+            payload=payload,
+            json_error=json_error,
+        )
+
+    monkeypatch.setattr(security.httpx, "get", fake_get)
+    return calls
+
+
+def verified_headers(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_sqlite_verified_email_fallback_allows_confirmed_user(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'verified.db'}",
+    )
+    calls = patch_supabase_user(
+        monkeypatch,
+        payload={
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "email": "alex@example.com",
+            "email_confirmed_at": "2026-01-01T00:00:00Z",
+        },
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 200
+    assert response.json()["data"]["email_verified"] is True
+    assert len(calls) == 1
+    assert calls[0]["url"] == f"{TEST_SUPABASE_URL}/auth/v1/user"
+    assert calls[0]["headers"]["Authorization"] == f"Bearer {token}"
+    assert calls[0]["headers"]["apikey"] == "test-anon-key"
+
+
+def test_sqlite_verified_email_fallback_denies_unconfirmed_user(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'unconfirmed.db'}",
+    )
+    patch_supabase_user(
+        monkeypatch,
+        payload={
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "email_confirmed_at": None,
+        },
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+    assert response.json()["message"] == "Email verification is required."
+
+
+def test_sqlite_verified_email_fallback_denies_mismatched_user_id(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'mismatch.db'}",
+    )
+    patch_supabase_user(
+        monkeypatch,
+        payload={
+            "id": "660e8400-e29b-41d4-a716-446655440001",
+            "email_confirmed_at": "2026-01-01T00:00:00Z",
+        },
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+    assert response.json()["message"] == "Email verification is required."
+
+
+def test_sqlite_verified_email_fallback_denies_malformed_response(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'malformed.db'}",
+    )
+    patch_supabase_user(monkeypatch, payload=["not", "a", "user"])
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+    assert response.json()["message"] == "Email verification is required."
+
+
+def test_sqlite_verified_email_fallback_denies_invalid_json(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'invalid-json.db'}",
+    )
+    patch_supabase_user(monkeypatch, json_error=True)
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+
+
+def test_sqlite_verified_email_fallback_denies_supabase_outage(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'outage.db'}",
+    )
+    patch_supabase_user(
+        monkeypatch, exc=httpx.ConnectError("Supabase unavailable")
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+
+
+def test_sqlite_verified_email_fallback_requires_supabase_configuration(
+    monkeypatch, tmp_path
+):
+    token = make_token()
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="",
+        database_url=f"sqlite:///{tmp_path / 'unconfigured.db'}",
+    )
+    calls = patch_supabase_user(
+        monkeypatch,
+        payload={
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "email_confirmed_at": "2026-01-01T00:00:00Z",
+        },
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 403
+    assert calls == []
+
+
+def test_verified_claim_still_short_circuits_supabase_lookup(
+    monkeypatch, tmp_path
+):
+    token = jwt.encode(
+        {
+            "sub": "550e8400-e29b-41d4-a716-446655440000",
+            "email": "alex@example.com",
+            "email_verified": True,
+            "exp": int(time.time()) + 3600,
+        },
+        TEST_SECRET,
+        algorithm="HS256",
+    )
+    client = make_client(
+        supabase_url=TEST_SUPABASE_URL,
+        supabase_anon_key="test-anon-key",
+        database_url=f"sqlite:///{tmp_path / 'claim.db'}",
+    )
+    calls = patch_supabase_user(
+        monkeypatch,
+        payload={
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "email_confirmed_at": "2026-01-01T00:00:00Z",
+        },
+    )
+
+    response = client.get("/verified", headers=verified_headers(token))
+
+    assert response.status_code == 200
+    assert calls == []

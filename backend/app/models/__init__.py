@@ -21,6 +21,13 @@ from app.models.admin import (  # noqa: E402,F401
     UserAccountStatus,
     UserEntitlement,
 )
+from app.models.job_discovery import (  # noqa: E402,F401
+    Company,
+    CompanyCareerSource,
+    JobPosting,
+    JobScan,
+    JobScanSource,
+)
 from app.models.profile import UserProfile  # noqa: E402,F401
 from app.models.resume import AtsAnalysisRecord, Resume  # noqa: E402,F401
 from app.models.support import SupportSession, SupportTicket  # noqa: E402,F401
@@ -34,6 +41,11 @@ __all__ = [
     "UserAccountStatus",
     "UserEntitlement",
     "UserProfile",
+    "Company",
+    "CompanyCareerSource",
+    "JobPosting",
+    "JobScan",
+    "JobScanSource",
     "Resume",
     "AtsAnalysisRecord",
     "SupportSession",

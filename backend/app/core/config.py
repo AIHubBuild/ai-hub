@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # psycopg 3 driver. ``repr=False`` keeps the password out of
     # accidental configuration dumps/logs.
     database_url: str = Field(default=DEFAULT_DATABASE_URL, repr=False)
+    # Test/dev-only SQLite transaction mode: explicit BEGIN and reliable
+    # SAVEPOINT rollback for concurrency tests. Disabled by default so
+    # unrelated domains retain normal pysqlite behaviour. PostgreSQL
+    # transaction/row-lock behaviour is unaffected.
+    sqlite_explicit_transactions: bool = False
 
     # Supabase (Authentication + PostgreSQL + Storage) — introduced in
     # Phase 1. All fields are optional: local development works without
@@ -209,6 +214,92 @@ class Settings(BaseSettings):
 
     # Upload limits (resume_ats domain).
     max_upload_size_mb: int = 5
+
+    # Job discovery (job_discovery domain). All values are optional
+    # operational limits; none are secrets. Connectors are not registered
+    # in Phase 1, so these settings primarily bound future fetches and
+    # manual scans.
+    job_discovery_user_agent: str = "AIHubJobDiscovery/1.0"
+    job_discovery_http_timeout_seconds: float = Field(
+        default=20.0, gt=0, le=120
+    )
+    job_discovery_dns_timeout_seconds: float = Field(
+        default=5.0, gt=0, le=30
+    )
+    job_discovery_connect_timeout_seconds: float = Field(
+        default=10.0, gt=0, le=60
+    )
+    job_discovery_total_timeout_seconds: float = Field(
+        default=60.0, gt=0, le=300
+    )
+    job_discovery_max_dns_addresses: int = Field(
+        default=8, ge=1, le=32
+    )
+    job_discovery_max_connection_attempts: int = Field(
+        default=8, ge=1, le=32
+    )
+    job_discovery_max_postings_per_source: int = Field(
+        default=500, ge=1, le=5000
+    )
+    job_discovery_max_postings_per_scan: int = Field(
+        default=5000, ge=1, le=20000
+    )
+    job_discovery_max_metadata_entries: int = Field(
+        default=100, ge=1, le=1000
+    )
+    job_discovery_max_metadata_depth: int = Field(
+        default=4, ge=1, le=10
+    )
+    job_discovery_max_metadata_bytes: int = Field(
+        default=10000, ge=256, le=10000
+    )
+    job_discovery_max_raw_description_chars: int = Field(
+        default=1_000_000, ge=20000, le=5_000_000
+    )
+    job_discovery_max_description_chars: int = Field(
+        default=20000, ge=1000, le=100000
+    )
+    job_discovery_manual_scan_cooldown_seconds: int = Field(
+        default=300, ge=0, le=86400
+    )
+    job_discovery_max_sources_per_scan: int = Field(
+        default=25, ge=1, le=200
+    )
+    job_discovery_max_redirects: int = Field(default=3, ge=0, le=10)
+    job_discovery_max_response_bytes: int = Field(
+        default=5_000_000, ge=1024, le=50_000_000
+    )
+    job_discovery_max_encoded_response_bytes: int = Field(
+        default=5_000_000, ge=1024, le=50_000_000
+    )
+    job_discovery_max_decoded_response_bytes: int = Field(
+        default=5_000_000, ge=1024, le=50_000_000
+    )
+    job_discovery_scan_budget_seconds: float = Field(
+        default=300.0, gt=0, le=3600
+    )
+    job_discovery_source_budget_seconds: float = Field(
+        default=60.0, gt=0, le=600
+    )
+    job_discovery_provider_requests_per_second: float = Field(
+        default=1.0, gt=0, le=100
+    )
+    job_discovery_provider_burst: int = Field(default=1, ge=1, le=100)
+    job_discovery_provider_max_retries: int = Field(
+        default=2, ge=0, le=10
+    )
+    job_discovery_provider_backoff_base_seconds: float = Field(
+        default=0.5, ge=0, le=60
+    )
+    job_discovery_provider_backoff_max_seconds: float = Field(
+        default=5.0, ge=0, le=300
+    )
+    job_discovery_provider_circuit_failure_threshold: int = Field(
+        default=5, ge=1, le=100
+    )
+    job_discovery_provider_circuit_reset_seconds: float = Field(
+        default=60.0, gt=0, le=3600
+    )
 
     @property
     def sqlalchemy_database_url(self) -> str:

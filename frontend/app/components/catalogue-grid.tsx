@@ -24,7 +24,7 @@ export async function CatalogueGrid() {
   }
 
   return (
-    <ul className="grid list-none gap-4 md:grid-cols-2">
+    <ul className="grid list-none gap-4 md:grid-cols-2 lg:grid-cols-3">
       {catalogue.map((assistant, index) => (
         <li key={assistant.id} className="flex">
           <AssistantCard assistant={assistant} index={index} />

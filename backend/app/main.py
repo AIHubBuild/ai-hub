@@ -18,6 +18,8 @@ from app.core.config import (
 )
 from app.core.logging import configure_logging
 from app.db.session import create_engine_from_settings, create_session_factory
+from app.domains.job_discovery.connectors import register_builtin_connectors
+from app.domains.job_discovery.matching import wire_job_discovery_matching
 from app.domains.resume_ats.domain import wire_resume_ats
 from app.domains.support_copilot.domain import wire_support_copilot
 
@@ -65,7 +67,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 reasoning_effort=settings.reasoning_effort,
             ),
         )
+    # Tests manage the connector registry explicitly so real connectors do
+    # not collide with deterministic test doubles.
+    if settings.environment != "test":
+        register_builtin_connectors()
     wire_resume_ats(ai_core, settings)
+    wire_job_discovery_matching(ai_core)
     wire_support_copilot(ai_core, settings)
     app.state.ai_core = ai_core
 

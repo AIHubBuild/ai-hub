@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import type { AssistantCatalogueEntry } from "../lib/catalogue";
 import {
   ArrowRightIcon,
+  BriefcaseSearchIcon,
   ChatSupportIcon,
   DocumentTextIcon,
   ExternalLinkIcon,
@@ -14,6 +15,7 @@ const ASSISTANT_ICONS: Record<
 > = {
   "resume-ats": DocumentTextIcon,
   "it-support-copilot": ChatSupportIcon,
+  "job-discovery": BriefcaseSearchIcon,
 };
 
 const ASSISTANT_COPY: Record<
@@ -42,6 +44,17 @@ const ASSISTANT_COPY: Record<
       "Ticket and escalation tracking",
     ],
   },
+  "job-discovery": {
+    summary:
+      "Discover genuine, recently posted job opportunities from companies around the world. Search across industries, countries, locations and workplace types.",
+    action: "Explore Jobs",
+    capabilities: [
+      "Global job opportunities",
+      "Recently posted vacancies",
+      "Onsite, remote and hybrid roles",
+      "Intelligent CV-to-job matching",
+    ],
+  },
 };
 
 export function AssistantCard({
@@ -55,22 +68,15 @@ export function AssistantCard({
   const deployed = assistant.launch_url !== null;
   const Icon = ASSISTANT_ICONS[assistant.id] ?? DocumentTextIcon;
   const copy = ASSISTANT_COPY[assistant.id];
-  const isSupport = assistant.id === "it-support-copilot";
   const actionLabel = copy?.action ?? "Open assistant";
   const capabilities = copy?.capabilities ?? assistant.capabilities;
 
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-[28px] p-6 ring-1 ring-line/80 transition duration-200 hover:-translate-y-0.5 hover:ring-ink/20 sm:p-8 ${
-        isSupport ? "bg-surface-muted" : "bg-surface"
-      }`}
+      className="group relative flex h-full flex-col overflow-hidden rounded-[28px] bg-surface p-6 ring-1 ring-line/80 transition duration-200 hover:-translate-y-0.5 hover:ring-ink/20 sm:p-8"
     >
       <div className="flex items-start justify-between gap-4">
-        <span
-          className={`flex h-11 w-11 items-center justify-center rounded-2xl ${
-            isSupport ? "bg-ink text-canvas" : "bg-accent-soft text-accent"
-          }`}
-        >
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
           <Icon className="h-5 w-5" />
         </span>
         <span className="font-mono text-[11px] tracking-[0.16em] text-muted">
@@ -90,9 +96,7 @@ export function AssistantCard({
           <li key={capability} className="flex items-start gap-2.5">
             <span
               aria-hidden="true"
-              className={`mt-[0.55rem] h-1 w-1 shrink-0 rounded-full ${
-                isSupport ? "bg-ink/50" : "bg-accent"
-              }`}
+              className="mt-[0.55rem] h-1 w-1 shrink-0 rounded-full bg-accent"
             />
             <span>{capability}</span>
           </li>

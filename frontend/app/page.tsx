@@ -15,14 +15,14 @@ export default function Home() {
             id="dashboard-heading"
             className="ui-display mt-4 max-w-3xl text-[2.75rem] text-ink sm:text-6xl"
           >
-            Two focused tools. One place to get work done.
+            Discover opportunities. Build your career. Get work done.
           </h1>
         </div>
         <div className="lg:pb-1">
           <p className="text-sm leading-6 text-muted sm:text-base">
-            Prepare your resume for a specific role, or work through an IT
-            issue with a support engineer. Both tools keep a private record
-            of your work.
+            Explore job opportunities, create stronger applications and
+            solve IT support challenges with AI-powered tools in one
+            workspace.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3 text-xs font-medium text-muted">
             <span className="inline-flex items-center gap-2">
@@ -30,7 +30,7 @@ export default function Home() {
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-success"
               />
-              2 tools available
+              3 tools available
             </span>
             <span aria-hidden="true" className="h-3 w-px bg-line" />
             <span>Private workspace</span>

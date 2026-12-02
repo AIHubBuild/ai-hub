@@ -172,3 +172,28 @@ export function SendIcon({ className = "h-4 w-4" }: { className?: string }) {
     </svg>
   );
 }
+
+export function BriefcaseSearchIcon({
+  className = "h-5 w-5",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="7" width="12" height="9" rx="1.8" />
+      <path d="M7 7V5.5A1.5 1.5 0 0 1 8.5 4h3A1.5 1.5 0 0 1 13 5.5V7" />
+      <path d="M2.5 10.5h12" />
+      <circle cx="15" cy="14.5" r="2.5" />
+      <path d="m16.8 16.3 1.7 1.7" />
+    </svg>
+  );
+}
