@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/admin/incidents", label: "Incidents", exact: false },
   { href: "/admin/subscriptions", label: "Subscriptions", exact: false },
   { href: "/admin/users", label: "Users", exact: false },
+  { href: "/admin/job-discovery", label: "Job Discovery", exact: false },
 ];
 
 type AccessState = "loading" | "ready" | "unauthenticated" | "forbidden" | "error";
@@ -77,8 +78,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               Reliability console
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
-              Read-only operational visibility for AI Hub. Every admin
-              request is authorized by the backend.
+              Operational visibility and job-source management for AI Hub.
+              Every admin request is authorized by the backend.
             </p>
           </div>
           {effectiveState === "ready" && admin?.email ? (

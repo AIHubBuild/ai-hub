@@ -13,6 +13,11 @@ const NAV_LINKS = [
     match: (pathname: string) => pathname === "/",
   },
   {
+    href: "/apps/job-discovery",
+    label: "Job Discovery",
+    match: (pathname: string) => pathname.startsWith("/apps/job-discovery"),
+  },
+  {
     href: "/apps/resume-ats",
     label: "Resume ATS",
     match: (pathname: string) => pathname.startsWith("/apps/resume-ats"),
