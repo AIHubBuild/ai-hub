@@ -7,7 +7,13 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_admin_audit_event
-from app.core.security import AuthUser, get_current_user
+from app.core.config import Settings, get_app_settings
+from app.core.security import (
+    AuthUser,
+    get_bearer_token,
+    get_current_user,
+    verify_supabase_email_confirmed,
+)
 from app.db.session import get_db
 from app.models.admin import AdminUser, UserAccountStatus
 from app.models.profile import UserProfile
@@ -41,14 +47,17 @@ def get_active_user(
 def require_verified_email(
     user: AuthUser = Depends(get_active_user),
     session: Session = Depends(get_db),
+    token: str | None = Depends(get_bearer_token),
+    settings: Settings = Depends(get_app_settings),
 ) -> AuthUser:
     """Return the active user only when their email is verified.
 
     Supabase access tokens do not always carry an ``email_verified``
     claim. On PostgreSQL, the authoritative confirmation state is read
-    from Supabase's ``auth.users.email_confirmed_at``. Local SQLite tests
-    use the signed JWT claim instead. Verification failures deny access
-    rather than assuming the address is verified.
+    from Supabase's ``auth.users.email_confirmed_at``. On SQLite and other
+    non-PostgreSQL local databases, the backend asks Supabase Auth for the
+    authenticated user and requires ``email_confirmed_at``. Verification
+    failures deny access rather than assuming the address is verified.
     """
     if user.email_verified:
         return user
@@ -73,6 +82,10 @@ def require_verified_email(
             ) from exc
         if confirmed_at is not None:
             return user.model_copy(update={"email_verified": True})
+        raise _forbidden(VERIFICATION_REQUIRED_MESSAGE)
+
+    if verify_supabase_email_confirmed(token, user.id, settings):
+        return user.model_copy(update={"email_verified": True})
 
     raise _forbidden(VERIFICATION_REQUIRED_MESSAGE)
 
